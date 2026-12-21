@@ -114,10 +114,16 @@ def _split_skus(sku):
     return parts or ([sku] if sku else [])
 
 
-def search(sku, title=None):
+def _norm_sku(value):
+    return re.sub(r'[\s\-_.]', '', (value or '').upper())
+
+
+def search(sku, title=None, exact=True):
     """Recherche un produit GOAT via Algolia. Retourne slug + image principale.
     Si Algolia ne trouve rien et qu'un titre est fourni, tente de deviner le slug.
-    SKU multiples ('A/B') : on essaie chaque SKU dans l'ordre, le premier trouve gagne."""
+    SKU multiples ('A/B') : on essaie chaque SKU dans l'ordre, le premier trouve gagne.
+    exact=True : si aucune reference ne correspond exactement, on ne renvoie RIEN
+    (avant : premier resultat venu, donc parfois un tout autre produit)."""
     parts = _split_skus(sku)
     if len(parts) > 1:
         for s in parts:
@@ -133,13 +139,13 @@ def search(sku, title=None):
     except (json.JSONDecodeError, ValueError): return None
     hits = data.get('results', [{}])[0].get('hits', [])
     if hits:
-        sku_clean = sku.replace('-', ' ').replace('  ', ' ').upper()
-        best = None
-        for h in hits:
-            h_sku = (h.get('sku', '') or '').upper()
-            if h_sku == sku_clean or h_sku == sku.upper():
-                best = h; break
-        if not best: best = hits[0]
+        wanted = _norm_sku(sku)
+        best = next((h for h in hits if _norm_sku(h.get('sku')) == wanted), None)
+        if not best:
+            if exact:
+                log.info(f"[GOAT] Aucune reference exacte pour {sku}, resultats ignores")
+                return None
+            best = hits[0]
         return {
             'name': best.get('name', ''),
             'sku': best.get('sku', sku),

@@ -229,16 +229,8 @@ def apply_color(product_id, overwrite=False):
         sku = edges[0]['node'].get('sku', '') if edges else ''
         handles = goat_colors(sku)
         source = 'GOAT'
-    if not handles:
-        return {'status': 'skipped', 'reason': 'aucune couleur identifiable'}
-
-    store = get_store_colors()
-    gids = [store[h] for h in handles if h in store]
-    labels = [h for h in handles if h in store]
-    if not gids:
-        return {'status': 'skipped', 'reason': 'couleur(s) absente(s) de la boutique: ' + ', '.join(handles)}
-
-    # Shopify exige une categorie pour accepter la couleur
+    # La categorie d'abord : Shopify l'exige pour la couleur, et elle doit etre posee
+    # meme si aucune couleur n'est trouvee (avant : fiche laissee sans les deux)
     category_set = None
     if not p.get('category'):
         cat = guess_category(title)
@@ -251,6 +243,16 @@ def apply_color(product_id, overwrite=False):
         if errs or not u:
             return {'status': 'error', 'message': 'categorie refusee: ' + str(errs)}
         category_set = CATEGORY_NAMES.get(cat, cat)
+
+    if not handles:
+        return {'status': 'skipped', 'reason': 'aucune couleur identifiable', 'category_set': category_set}
+
+    store = get_store_colors()
+    gids = [store[h] for h in handles if h in store]
+    labels = [h for h in handles if h in store]
+    if not gids:
+        return {'status': 'skipped', 'reason': 'couleur(s) absente(s) de la boutique: ' + ', '.join(handles),
+                'category_set': category_set}
 
     m = shopify_graphql("""mutation($mf: [MetafieldsSetInput!]!) {
       metafieldsSet(metafields: $mf) { userErrors { message code } }

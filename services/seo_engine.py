@@ -426,11 +426,23 @@ def get_model_description(title):
 
 
 
+META_TITLE_MAX = 75
+
+
 def generate_meta_title(product):
-    title = product.get('title', '')
-    if len(title) > 60:
-        title = title[:57] + '...'
-    return title
+    """Titre SEO : 'Nom (Reference) | KP SHOES'.
+    Trop long : on retire la marque du site, puis la reference. Jamais de titre vide
+    ni de reference interne pour les objets de collection."""
+    title = re.sub(r'\s+', ' ', product.get('title', '') or '').strip()
+    variants = product.get('variants') or [{}]
+    sku = re.sub(r':\d+$', '', (variants[0].get('sku', '') or '').strip())
+    if is_collectible(title) or sku.lower() in title.lower():
+        sku = ''
+    ref = f' ({sku})' if sku else ''
+    for candidate in (f'{title}{ref} | {SITE_NAME}', f'{title}{ref}', f'{title} | {SITE_NAME}', title):
+        if len(candidate) <= META_TITLE_MAX:
+            return candidate
+    return title[:META_TITLE_MAX - 3].rsplit(' ', 1)[0] + '...'
 
 
 # Arguments commerciaux communs, par ordre de priorite (retires si la meta deborde)
@@ -514,7 +526,7 @@ def extract_colorway(title):
     t = title
     brands = ['Nike', 'Adidas', 'New Balance', 'Asics', 'Puma', 'Reebok', 'UGG', 'Crocs', 'Salomon', 'Birkenstock', 'Vans', 'Converse', 'Saucony', 'Mizuno', 'Hoka', 'Autry', 'On Running', 'On']
     for b in brands:
-        if t.startswith(b + ' '):
+        if t.lower().startswith(b.lower() + ' '):  # 'ASICS' == 'Asics'
             t = t[len(b)+1:]
             break
     
@@ -542,7 +554,9 @@ def extract_colorway(title):
         'Ultra Mini Platform', 'Ultra Mini', 'Classic Mini II Boot', 'Classic Mini II', 'Classic Mini',
         'Classic Short II Boot', 'Classic Short II', 'Classic Short',
         'Disquette Slipper', 'Disquette', 'Goldenstar Clog', 'Goldenstar',
-        'Lowmel', 'Scuffette II',
+        'Lowmel Lo', 'Lo Lowmel', 'Lowmel', 'Scuffette II', 'Tazz II Slipper', 'Tazz II',
+        'Kobe 1 Protro', 'Kobe 4 Protro', 'Kobe 5 Protro', 'Kobe 6 Protro', 'Kobe 8 Protro', 'Kobe 9 Elite Low Protro',
+        'Mind 001', 'Mind 002',
         'SB Dunk Low', 'SB Dunk High',
         'NOCTA Glide', 'NOCTA Hot Step',
         'AE 1', 'AE1',
@@ -563,12 +577,12 @@ def extract_colorway(title):
     ]
     
     colorway = t
-    for m in models:
-        if t.startswith(m + ' '):
+    # Du plus long au plus court : 'Lowmel Lo' avant 'Lowmel', 'Tazz II Slipper' avant 'Tazz'
+    for m in sorted(models, key=len, reverse=True):
+        if t.lower() == m.lower():
+            return ''
+        if t.lower().startswith(m.lower() + ' '):
             colorway = t[len(m)+1:]
-            break
-        elif t.startswith(m):
-            colorway = t[len(m):]
             break
     
     colorway = colorway.strip(' -')
@@ -576,6 +590,19 @@ def extract_colorway(title):
 
 
 _ai_story_cache = {}
+
+# Regles communes a toutes les descriptions IA : une fiche courte et juste vaut
+# mieux qu'une fiche longue et inventee.
+_STRICT_RULES = (
+    "\n\nREGLES ABSOLUES (prioritaires sur tout le reste) :\n"
+    "- N'ecris que ce qui figure dans le nom du produit ou dans les donnees ci-dessus\n"
+    "- Matiere, semelle, technologie, amorti, adherence, confort, durabilite, qualite, lieu "
+    "de fabrication, histoire du modele : n'en parle PAS si ce n'est pas ecrit ci-dessus\n"
+    "- Si tu ne connais pas le sens d'un surnom, cite-le sans l'expliquer\n"
+    "- Pas de superlatifs creux (incontournable, iconique, intemporel, premium, parfait)\n"
+    "- Si tu as peu d'informations, ecris seulement 1 ou 2 phrases courtes\n"
+    "- Francais correct, sans mots anglais hors nom du produit et coloris"
+)
 
 def generate_story_ai(title, brand, colorway, model_desc, goat_data=None, kind=None):
     """Utilise Claude pour generer une description complete (story) enrichie.
@@ -645,11 +672,9 @@ def generate_story_ai(title, brand, colorway, model_desc, goat_data=None, kind=N
                 "Marque : " + brand + "\n"
                 + ("Coloris : " + colorway + "\n" if colorway else "")
                 + goat_context
-                + "\n\nEcris un paragraphe de 3-4 phrases decrivant cette piece streetwear.\n"
+                + "\n\nEcris un paragraphe de 2 a 3 phrases decrivant cette piece streetwear.\n"
                 "- Base-toi UNIQUEMENT sur les donnees techniques ci-dessus et le nom du produit\n"
                 "- Decris la composition, la couleur et le style de la piece\n"
-                "- Si la marque est connue (Denim Tears, Essentials, Stussy, etc.), mentionne son univers/ADN\n"
-                "- Si le nom indique un motif ou theme specifique (Cotton Wreath, etc.), explique-le\n"
                 "- Si le nom indique une collaboration, mentionne-la\n"
                 "- Sois precis et naturel, en francais\n"
                 "- Ne mentionne PAS de prix ni de date de sortie exacte\n"
@@ -664,7 +689,7 @@ def generate_story_ai(title, brand, colorway, model_desc, goat_data=None, kind=N
                 "Marque : " + brand + "\n"
                 + ("Coloris : " + colorway + "\n" if colorway else "")
                 + goat_context
-                + "\n\nEcris un paragraphe de 3-4 phrases decrivant cette paire.\n"
+                + "\n\nEcris un paragraphe de 2 a 3 phrases decrivant cette paire.\n"
                 "- Base-toi UNIQUEMENT sur les donnees techniques ci-dessus et le nom du produit\n"
                 "- Decris les materiaux, couleurs, et le style de la paire\n"
                 "- Si le nom indique une collaboration (x, collab), mentionne-la\n"
@@ -685,7 +710,8 @@ def generate_story_ai(title, brand, colorway, model_desc, goat_data=None, kind=N
         body = {
             'model': 'claude-haiku-4-5-20251001',
             'max_tokens': 300,
-            'messages': [{'role': 'user', 'content': prompt}]
+            'temperature': 0.2,
+            'messages': [{'role': 'user', 'content': prompt + _STRICT_RULES}]
         }
 
         if not headers['x-api-key']:
@@ -693,9 +719,7 @@ def generate_story_ai(title, brand, colorway, model_desc, goat_data=None, kind=N
             return None
 
         req = Request(api_url, data=_json.dumps(body).encode('utf-8'), headers=headers, method='POST')
-        ctx = ssl.create_default_context()
-        ctx.check_hostname = False
-        ctx.verify_mode = ssl.CERT_NONE
+        ctx = ssl.create_default_context()  # certificat verifie : la cle API transite ici
         try:
             with urlopen(req, context=ctx, timeout=20) as r:
                 result = _json.loads(r.read().decode('utf-8'))
@@ -729,9 +753,8 @@ Coloris/version : {colorway}
 Marque : {brand}
 
 Écris UNE SEULE phrase (2-3 lignes max) décrivant spécifiquement ce coloris/cette version. 
-- Décris les couleurs réelles de la paire (pas juste traduire le nom)
+- Cite uniquement les couleurs présentes dans le nom
 - Si c'est une collaboration, mentionne-la
-- Si c'est un coloris iconique (Chicago, Bred, Panda, etc.), mentionne son histoire
 - Sois précis et naturel, pas générique
 - Ne commence PAS par "Le coloris" ou "Cette version"
 - Réponds UNIQUEMENT avec la phrase, rien d'autre."""
@@ -745,16 +768,15 @@ Marque : {brand}
         data = {
             'model': 'claude-haiku-4-5-20251001',
             'max_tokens': 150,
-            'messages': [{'role': 'user', 'content': prompt}]
+            'temperature': 0.2,
+            'messages': [{'role': 'user', 'content': prompt + _STRICT_RULES}]
         }
         
         if not headers['x-api-key']:
             return generate_color_sentence_fallback(title, colorway)
         
         req = Request(api_url, data=json.dumps(data).encode('utf-8'), headers=headers, method='POST')
-        ctx = ssl.create_default_context()
-        ctx.check_hostname = False
-        ctx.verify_mode = ssl.CERT_NONE
+        ctx = ssl.create_default_context()  # certificat verifie : la cle API transite ici
         with urlopen(req, context=ctx, timeout=15) as r:
             result = json.loads(r.read().decode('utf-8'))
             if result.get('content') and result['content'][0].get('text'):
@@ -1347,6 +1369,12 @@ def _inject_collection_links(text, collections, title):
     return result
 
 
+def _clean_silhouette(value):
+    """Corrige les fautes connues de la source ('Gell 1130' -> 'Gel-1130')."""
+    s = re.sub(r'\s+', ' ', value or '').strip()
+    return re.sub(r'^gell?[\s-]+(?=\w)', 'Gel-', s, flags=re.I)
+
+
 def generate_body_html(product, collections, goat_slug=''):
     title = product.get('title', '')
     brand = extract_brand(title)
@@ -1399,13 +1427,13 @@ def generate_body_html(product, collections, goat_slug=''):
             lines.append(f'<p>{ai_with_links}</p>')
         else:
             type_descs = {
-                'hoodie': 'Ce hoodie en molleton offre un confort enveloppant avec sa capuche doublée et ses finitions côtelées.',
-                'jogging': 'Ce jogging en molleton premium allie confort et style avec sa coupe décontractée et ses finitions côtelées aux chevilles.',
-                'short': 'Ce short combine confort et style décontracté avec sa coupe ample et ses finitions soignées.',
-                't-shirt': 'Ce t-shirt en coton premium offre une coupe ample et décontractée.',
-                'veste': 'Cette veste allie fonctionnalité et esthétique streetwear avec ses matériaux premium et sa coupe contemporaine.',
+                'hoodie': f'{title} : un hoodie signé {brand}.',
+                'jogging': f'{title} : un jogging signé {brand}.',
+                'short': f'{title} : un short signé {brand}.',
+                't-shirt': f'{title} : un t-shirt signé {brand}.',
+                'veste': f'{title} : une veste signée {brand}.',
             }
-            desc = type_descs.get(clothing_type, 'Cette pièce incarne l\'esthétique streetwear avec des matériaux de haute qualité et une coupe contemporaine.')
+            desc = type_descs.get(clothing_type, f'{title} : une pièce signée {brand}.')
             desc_with_links = _inject_collection_links(desc, collections, title)
             lines.append(f'<p>{desc_with_links}</p>')
         
@@ -1498,7 +1526,7 @@ def generate_body_html(product, collections, goat_slug=''):
         midsole = _translate_materials(goat_details.get('midsole', ''))
         if midsole:
             tech_items.append(f'<li style="margin:0 0 6px 0;font-size:inherit;line-height:inherit"><strong>Semelle :</strong> {_cap(midsole)}</li>')
-        silhouette = (goat_details.get('silhouette', '') or '').strip()
+        silhouette = _clean_silhouette(goat_details.get('silhouette', ''))
         if silhouette:
             tech_items.append(f'<li style="margin:0 0 6px 0;font-size:inherit;line-height:inherit"><strong>Silhouette :</strong> {_cap(silhouette)}</li>')
         release = _format_release_date(goat_details.get('release_date', ''))
