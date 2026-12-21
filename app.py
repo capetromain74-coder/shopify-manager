@@ -29,6 +29,7 @@ Structure:
 import os
 import sys
 from flask import Flask
+from manager_auth import install_access_control
 
 
 def create_app():
@@ -59,7 +60,7 @@ def create_app():
         """Ping de maintien en eveil (cron-job.org) : public, leger, n'expose rien."""
         return 'ok', 200, {'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store'}
 
-    _install_password_protection(app)
+    install_access_control(app, _PUBLIC_PATHS)
     return app
 
 
@@ -67,32 +68,6 @@ def create_app():
 # du price tracker (qui a deja sa propre protection par CRON_TOKEN) et deux
 # routes de lecture seule.
 _PUBLIC_PATHS = ('/health', '/apple-touch-icon.png', '/favicon.ico', '/api/price/run', '/api/price/status', '/api/price/last-run')
-
-
-def _install_password_protection(app):
-    """Protege toute l'app par mot de passe (HTTP Basic).
-
-    Inactif tant que la variable d'environnement APP_PASSWORD n'est pas definie
-    -> aucun risque de se bloquer en deployant. Une fois definie, le navigateur
-    demande l'identifiant une seule fois puis le renvoie automatiquement pour
-    toutes les pages et appels de l'app (n'importe quel nom d'utilisateur,
-    seul le mot de passe compte).
-    """
-    import hmac
-    from flask import request, Response
-
-    @app.before_request
-    def _require_password():
-        password = os.environ.get('APP_PASSWORD', '')
-        # Icones + manifest publics : le Mac doit pouvoir les lire pour installer l'app
-        if not password or request.path in _PUBLIC_PATHS or request.path.startswith('/static/'):
-            return None
-        auth = request.authorization
-        if auth and auth.password and hmac.compare_digest(
-                auth.password.encode('utf-8'), password.encode('utf-8')):
-            return None
-        return Response('Acces reserve.', 401,
-                        {'WWW-Authenticate': 'Basic realm="KP SHOES", charset="UTF-8"'})
 
 
 # Instance au niveau module pour Render (gunicorn app:app fonctionne directement)
