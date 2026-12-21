@@ -87,7 +87,7 @@ def api_fix_titles():
         for i, p in enumerate(all_products):
             set_task_progress(current=i + 1, message=p.get("title", "")[:40])
             new_title = generate_meta_title(p)
-            # Toujours appliquer pour ecraser l'ancien format avec | KP SHOES
+            # Toujours appliquer : meme gabarit sur toutes les fiches
             try:
                 update_seo_field(p["id"], "meta_title", new_title)
                 updated += 1
@@ -113,9 +113,9 @@ def api_fix_single_title():
             'product': {'id': pid, 'title': new_title}
         })
         time.sleep(0.3)
-        # 2. Update meta title (juste le nom, pas de | KP SHOES)
-        new_meta = new_title if len(new_title) <= 60 else new_title[:57] + '...'
-        update_seo_field(pid, "meta_title", new_meta)
+        # 2. Update meta title (meme gabarit partout)
+        fresh = shopify_request(f"products/{pid}.json") or {}
+        update_seo_field(pid, "meta_title", generate_meta_title(fresh.get("product") or {"title": new_title}))
         time.sleep(0.3)
         # 3. Regenerer meta description + body html avec le nouveau titre
         if regen_seo:
@@ -147,7 +147,7 @@ def api_fix_brand_case():
         targets = []
         if product_ids:
             for pid in product_ids:
-                r = shopify_request(f"products/{pid}.json?fields=id,title")
+                r = shopify_request(f"products/{pid}.json?fields=id,title,variants")
                 if r and "product" in r:
                     p = r["product"]
                     if find_str in p.get("title", ""):
@@ -156,7 +156,7 @@ def api_fix_brand_case():
         else:
             since_id = 0
             while True:
-                r = shopify_request(f"products.json?limit=250&since_id={since_id}&fields=id,title")
+                r = shopify_request(f"products.json?limit=250&since_id={since_id}&fields=id,title,variants")
                 if not r or not r.get("products"):
                     break
                 for p in r["products"]:
@@ -183,8 +183,7 @@ def api_fix_brand_case():
                 })
                 time.sleep(0.3)
                 # 2. Re-generer le meta title avec le nouveau titre
-                new_meta = new_title if len(new_title) <= 60 else new_title[:57] + '...'
-                update_seo_field(p["id"], "meta_title", new_meta)
+                update_seo_field(p["id"], "meta_title", generate_meta_title({**p, "title": new_title}))
                 updated += 1
             except Exception:
                 errors += 1

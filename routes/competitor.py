@@ -124,7 +124,8 @@ def api_goat_check_by_name():
     from services.goat_client import search as goat_search, get_product_images
 
     query = sku if sku else name
-    product = goat_search(query, title=name if name else None)
+    # Par nom : meilleur resultat ; par reference : correspondance exacte obligatoire
+    product = goat_search(query, title=name if name else None, exact=bool(sku))
 
     if not product or not product.get('slug'):
         return jsonify({
