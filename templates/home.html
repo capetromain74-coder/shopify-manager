@@ -601,7 +601,7 @@ function startCorrection(){
             status.style.background="#e9f6ec";status.style.color="#248a3d";
             var msg="\u2705 "+done+" produits traités";
             if(doImg)msg+=" ("+imgSkipped+" images déjà OK, sautées)";
-            if(doColor)msg+=" (couleur : "+colorOk+" posées"+(colorCat?", dont "+colorCat+" avec catégorie ajoutée":"")+", "+colorSkip+" ignorées)";
+            if(doColor)msg+=" (couleur : "+colorOk+" posées"+(colorCat?", "+colorCat+" catégories ajoutées":"")+", "+colorSkip+" ignorées)";
             if(doColor){var why=Object.keys(colorWhy).sort(function(a,b){return colorWhy[b]-colorWhy[a]}).slice(0,3).map(function(k){return colorWhy[k]+" × "+k});if(why.length)msg+=" [détail : "+why.join(" ; ")+"]";}
             if(doHandle)msg+=" ("+fixed+" handles corrigés, "+skipped+" déjà OK)";
             if(errs)msg+=" ("+errs+" erreurs)";
@@ -636,7 +636,7 @@ function startCorrection(){
                 fetch("/api/color/apply",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({product_id:pids[done],overwrite:colorOverwrite})})
                 .then(function(r){return r.json()})
                 .then(function(d){
-                    if(d.status==="ok"){colorOk++;if(d.category_set)colorCat++;}
+                    if(d.category_set)colorCat++;if(d.status==="ok"){colorOk++;}
                     else if(d.status==="error"){errs++;colorWhy[d.message||"erreur"]=(colorWhy[d.message||"erreur"]||0)+1;}
                     else{colorSkip++;colorWhy[d.reason||"?"]=(colorWhy[d.reason||"?"]||0)+1;}
                     return d;
