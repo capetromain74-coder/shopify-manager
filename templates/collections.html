@@ -23,7 +23,11 @@ body{font-family:system-ui;background:#f5f5f7;color:#1d1d1f;min-height:100vh}
 .filter-btn.orange.active{background:#fff4e5;color:#b25000;border-color:#ff9500}
 .msg{padding:12px 20px;border-radius:8px;margin-bottom:15px;font-size:13px;display:none}
 .msg.on{display:block}.msg.ok{background:#e9f6ec;color:#248a3d}.msg.err{background:#fdecec;color:#d70015}
-table{width:100%;border-collapse:collapse;margin-top:10px}
+.collections-table-scroll{max-width:100%;overflow-x:auto;border-radius:10px}
+.collections-table-scroll:focus-visible{outline:2px solid #0071e3;outline-offset:3px}
+.collections-table-hint{display:none;color:#6e6e73;font-size:12px;margin:8px 0}
+table{width:100%;min-width:640px;border-collapse:collapse;margin-top:10px}
+@media(max-width:700px){.collections-table-hint{display:block}}
 th{text-align:left;padding:12px 15px;background:#ffffff;color:#6e6e73;font-size:11px;text-transform:uppercase;border-bottom:1px solid #e5e5ea}
 td{padding:12px 15px;border-bottom:1px solid #e5e5ea;font-size:13px;vertical-align:middle}
 tr:hover{background:#ffffff}
@@ -81,10 +85,13 @@ tr:hover{background:#ffffff}
 <div class="prog-bar"><div class="prog-fill" id="batchBar"></div></div>
 <div id="batchTxt" style="text-align:center;font-size:12px;color:#6e6e73;margin-top:6px"></div>
 </div>
+<p class="collections-table-hint" id="collectionsTableHint">Faites d&eacute;filer le tableau horizontalement pour voir toutes les colonnes.</p>
+<div class="collections-table-scroll" role="region" aria-label="Tableau des collections" aria-describedby="collectionsTableHint" tabindex="0">
 <table>
 <thead><tr><th>Collection</th><th>Handle</th><th>Score</th><th>Statut</th><th>Action</th></tr></thead>
 <tbody id="tbody"><tr><td colspan="5" style="text-align:center;padding:40px;color:#86868b"><span class="spinner-sm"></span> Analyse en cours...</td></tr></tbody>
 </table>
+</div>
 </main>
 
 <div class="detail-modal" id="detailModal">
